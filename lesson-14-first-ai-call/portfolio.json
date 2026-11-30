@@ -1,0 +1,10 @@
+{
+  "owner": "Felipe",
+  "currency": "USD",
+  "positions": [
+    { "ticker": "AAPL", "name": "Apple",          "shares": 10, "price": 230.5 },
+    { "ticker": "MSFT", "name": "Microsoft",      "shares": 5,  "price": 415.2 },
+    { "ticker": "JPM",  "name": "JPMorgan Chase", "shares": 8,  "price": 245.0 },
+    { "ticker": "TLT",  "name": "20+ Year Treasury Bond ETF", "shares": 20, "price": 92.3 }
+  ]
+}

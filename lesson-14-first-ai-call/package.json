@@ -1,0 +1,9 @@
+{
+  "name": "lesson-14-first-ai-call",
+  "version": "1.0.0",
+  "description": "First call to an LLM API from Node.js, with the API key kept secret",
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file=.env ai.js"
+  }
+}
