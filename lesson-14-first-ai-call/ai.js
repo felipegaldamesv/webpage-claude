@@ -24,7 +24,9 @@ import { readFile } from "node:fs/promises";
 const API_KEY = process.env.ANTHROPIC_API_KEY;
 const API_URL = "https://api.anthropic.com/v1/messages";
 const MODEL = "claude-haiku-5-5";   // the fastest and cheapest Claude model
-const text = await readFile("portfolio.json", "utf8");
+const INPUT_PRICE_PER_MILLION = 0.1;
+const OUTPUT_PRICE_PER_MILLION = 0.5;
+const portfolioText = await readFile("portfolio.json", "utf8");
 
 // Fail fast with a clear message if the key is missing (guard clause!)
 if (!API_KEY || API_KEY === "paste-your-key-here") {
@@ -40,7 +42,7 @@ if (!API_KEY || API_KEY === "paste-your-key-here") {
 //   headers         -> extra info: our key, the API version, the format
 //   body            -> what we send, converted to JSON text
 
-async function askClaude(question) {
+async function askClaude(question, systemPrompt) {
   const response = await fetch(API_URL, {
     method: "POST",
     headers: {
@@ -51,6 +53,7 @@ async function askClaude(question) {
     body: JSON.stringify({          // JSON.stringify = JS object -> JSON text
       model: MODEL,
       max_tokens: 1000,              // max length of the answer (also limits cost)
+      system: systemPrompt,
       messages: [
         { role: "user", content: question }
       ]
@@ -67,28 +70,58 @@ async function askClaude(question) {
   // Uncomment the next line ONCE to see the full response structure:
   // console.log(JSON.stringify(data, null, 2));
 
-  return data;
+  return data
 }
 
 
 // ---------- PART 3: run it ----------
 async function main() {
   try {
-    const data = await askClaude(
-      "Check my portfolio under " + text + " and give me a short risk commentary (for example the concentration or sector from the ETF) for a junior risk analyst. Answer me in 3 lines"
-      );
-
+    const prompt = "Analyze the risks of this portfolio: " + portfolioText;
+    const systemPrompt = `Respond with only JSON Format. No extra text, no markdown. 
+    Respond for a Junior Risk Analyst. This is the format to follow 
+    { "risk_level": "low" | "medium" | "high", "main_risks": ["...", "..."], "summary": "one sentence" }`;
+    const data = await askClaude(prompt, systemPrompt);
     // The answer text lives inside data.content (an array of blocks)
     //console.log("\nClaude says:\n" + data.content[0].text);
     const textBlock = data.content.find((block) => block.type === "text");
-    console.log("\nClaude says:\n" + textBlock.text);
+    //console.log("\nClaude says:\n" + textBlock.text);
 
+    let result;
+    try {
+      result = JSON.parse(textBlock.text);
+    } catch (parseError) {
+      console.error("The model did not return valid JSON. This is what it sent:");
+      console.error(textBlock.text);
+      return;
+    }
+    console.log("");
+    console.log("Risk level:", result.risk_level.toUpperCase());
+    console.log("Main risks:");
+    for (const risk of result.main_risks) {
+      console.log("- " + risk);
+    }
+    console.log("Summary:", result.summary);
     // TOKENS = the units AI models count (≈ 3/4 of a word each).
     // You pay per token: input (your question) + output (the answer).
+    console.log("");
+    if (result.risk_level.toUpperCase() === "HIGH") {
+      console.log("ALERT: High Risk Portfolio");
+    }
     console.log("\nTokens used:", data.usage.input_tokens, "in /", data.usage.output_tokens, "out");
+    const cost = estimateCost(data.usage);
+    console.log("Total Price in USD: $" + cost.toFixed(6) );
   } catch (error) {
     console.error("Something went wrong:", error.message);
   }
+}
+
+function estimateCost(usage) {
+
+  const tokensIn = usage.input_tokens;
+  const tokensOut = usage.output_tokens;
+  const totalPrice = ((tokensIn * INPUT_PRICE_PER_MILLION + tokensOut * OUTPUT_PRICE_PER_MILLION) / 1000000);
+  return totalPrice;
 }
 
 main();
@@ -96,25 +129,6 @@ main();
 
 // ============================================================
 // YOUR EXERCISES
-//
-//
-// 2. AI + YOUR DATA: read portfolio.json and send it to Claude asking
-//    for a short risk commentary (concentration, sectors, interest-rate
-//    risk from the bond ETF).
-//    To read a file in Node.js:
-//        import { readFile } from "node:fs/promises";   (put this at the TOP)
-//        const text = await readFile("portfolio.json", "utf8");
-//    Then put `text` inside your question.
-//
-// 3. STRUCTURED OUTPUT (the most important one for agents):
-//    Ask Claude to answer ONLY with JSON in this exact shape:
-//        { "risk_level": "low" | "medium" | "high",
-//          "main_risks": ["...", "..."],
-//          "summary": "one sentence" }
-//    Then convert the answer with JSON.parse(text) and print each field
-//    separately. Wrap JSON.parse in try/catch: models sometimes add extra
-//    text around the JSON, and your code must not crash.
-//
 // 4. COST TRACKER: write a function estimateCost(usage) that returns the
 //    cost in dollars. Look up the current price per million tokens for
 //    this model on Anthropic's pricing page and store the prices in
